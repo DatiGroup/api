@@ -2,15 +2,21 @@
 
 import { FastifyInstance } from 'fastify';
 import buildFastifyApp from '../../app';
-import { loginPayload } from '../utils/testData';
-import { LoginReponseType } from '../../routes/v1/api/auth/schema';
+import { testUser } from '../utils/testData';
 import { RequestHeaderEnum } from '../../types/requestHeaderEnum';
+import { createUsers } from '../utils/createUser';
+import { loginAs } from '../utils/login';
+import { createSuiteCleanup, SuiteCleanup } from '../utils/suiteCleanup';
 
 describe('Text translation laguage is taken from request header', () => {
     let app: FastifyInstance;
     let accessToken: string;
+    let cleanup: SuiteCleanup;
+
     beforeAll(async () => {
         app = await buildFastifyApp();
+
+        app.services.hcaptchaService.verifyHcaptcha = jest.fn().mockResolvedValue(true);
 
         // Add only the dummy route
         app.get('/dummy', {
@@ -20,11 +26,20 @@ describe('Text translation laguage is taken from request header', () => {
         });
 
         await app.ready();
-        const res = (await app.inject(loginPayload)).json() as LoginReponseType;
+        cleanup = await createSuiteCleanup(app);
+
+        // Own user: changing the language of the shared test user would race with me.test.ts
+        const user = await createUsers(app, testUser.agent);
+        cleanup.usernames.push(user.userName);
+
+        const res = await loginAs(app, user.userName, user.password);
         accessToken = res?.token?.access_token;
     });
 
-    afterAll(async () => { await app.close(); })
+    afterAll(async () => {
+        await cleanup.run();
+        await app.close();
+    })
 
     it('should respond with header language', async () => {
 

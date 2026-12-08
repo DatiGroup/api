@@ -1,6 +1,6 @@
-import { FastifyReply, FastifyRequest } from "fastify"; 
-import { FndLookupSchema, FndValuesSchema } from "./schema";
-import { FndLookups } from "../../../../entities/fnd/lookups.entity";
+import { FastifyReply, FastifyRequest } from 'fastify'
+import { FndLookupSchema, FndValuesSchema } from './schema'
+import { FndLookups } from '../../../../entities/fnd/lookups.entity'
 
 type FndParamsType = {
   lookupType: string
@@ -8,34 +8,37 @@ type FndParamsType = {
 
 export async function getFndLookupHandler(
   request: FastifyRequest<{ Params: FndParamsType }>,
-  reply: FastifyReply) {
+  reply: FastifyReply,
+) {
   try {
     const { lookupType } = request.params
-    let result: FndLookupSchema
-    const fndRespository = request.server.orm["typeorm"].getRepository(FndLookups);
+    const fndRespository =
+      request.server.orm['typeorm'].getRepository(FndLookups)
     const fndRequest = await fndRespository
-      .createQueryBuilder("fnd")
-      .leftJoinAndSelect("fnd.lookupTl", "lookupTl")
-      .leftJoinAndSelect("lookupTl.lookupLanguage", "lookupLanguage")
-      .leftJoinAndSelect("fnd.lookupValues", "lookupValues")
-      .leftJoinAndSelect("lookupValues.lookupValuesTl", "lookupValuesTl")
-      .leftJoinAndSelect("lookupValuesTl.lookupLanguage", "lookupValueLanguage")
-      .where("fnd.lookupType = :lookupType", { lookupType: lookupType })
-      .andWhere("now() between fnd.startDateActive and COALESCE(fnd.endDateActive, now())")
-      .andWhere("fnd.enabled = true")
+      .createQueryBuilder('fnd')
+      .leftJoinAndSelect('fnd.lookupTl', 'lookupTl')
+      .leftJoinAndSelect('lookupTl.lookupLanguage', 'lookupLanguage')
+      .leftJoinAndSelect('fnd.lookupValues', 'lookupValues')
+      .leftJoinAndSelect('lookupValues.lookupValuesTl', 'lookupValuesTl')
+      .leftJoinAndSelect('lookupValuesTl.lookupLanguage', 'lookupValueLanguage')
+      .where('fnd.lookupType = :lookupType', { lookupType: lookupType })
+      .andWhere(
+        'now() between fnd.startDateActive and COALESCE(fnd.endDateActive, now())',
+      )
+      .andWhere('fnd.enabled = true')
       .getOne()
     if (fndRequest) {
       const result: FndLookupSchema = {
         tl: [],
-        lookupCodes: []
+        lookupCodes: [],
       }
       fndRequest.lookupTl.map((translation: any) => {
         result.tl.push({
           languageCode: translation.lookupLanguage.languageCode,
           translation: {
             meaning: translation.meaning,
-            description: translation.description
-          }
+            description: translation.description,
+          },
         })
       })
       fndRequest.lookupValues.map((values: any) => {
@@ -56,28 +59,25 @@ export async function getFndLookupHandler(
           attribute12: values.attribute12,
           attribute13: values.attribute13,
           attribute14: values.attribute14,
-          attribute15: values.attribute15
+          attribute15: values.attribute15,
         }
         values.lookupValuesTl.map((translation: any) => {
           valueResult.tl.push({
             languageCode: translation.lookupLanguage.languageCode,
             translation: {
               meaning: translation.meaning,
-              description: translation.description
-            }
+              description: translation.description,
+            },
           })
         })
         result.lookupCodes.push(valueResult)
       })
       return result
-    } else {
-      reply.code(404)
     }
-    return result
+
+    return reply.code(404).send()
   } catch (error) {
     request.log.error(error, 'Failed to get lookup codes')
-    return reply.code(500)
-
-
+    return reply.code(500).send()
   }
-};
+}

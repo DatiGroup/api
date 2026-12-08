@@ -22,7 +22,7 @@ declare module 'fastify' {
     ) => (
       request: FastifyRequest,
       reply: FastifyReply,
-    ) => Promise<void | HttpError>
+    ) => Promise<void | HttpError | FastifyReply>
     redis: FastifyRedis
     redisUtils: {
       getObject: (key: any) => Promise<any>

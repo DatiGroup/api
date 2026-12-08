@@ -6,6 +6,7 @@ import { AdminActionEnum } from '../../types/adminActionEnum'
 import { EntityEnum } from '../../types/EntityEnum'
 import { AdminActivityLog } from '../../entities/public/admin.activity.log.entity'
 import { OTP_ATTEMPT_LIMIT } from '../../routes/v1/api/otp/routes'
+import { createSuiteCleanup, SuiteCleanup } from '../utils/suiteCleanup'
 
 describe('Password Reset Flow', () => {
   const email = testUser.email
@@ -13,9 +14,12 @@ describe('Password Reset Flow', () => {
   let otpCode: string
   let app: FastifyInstance
   let oneTimeToken: string
+  let cleanup: SuiteCleanup
   beforeAll(async () => {
     try {
       app = await getGlobalApp({ enableRateLimit: true }) // Get the pre-initialized app with rate limit enabled
+      // This suite acts on the shared test user: also remove the activity log rows and OTP codes it creates
+      cleanup = await createSuiteCleanup(app, { sharedUserActivity: true })
 
       // Mock hcaptchaService to always return true
       app.services.hcaptchaService.verifyHcaptcha = jest
@@ -43,6 +47,7 @@ describe('Password Reset Flow', () => {
   })
 
   afterAll(async () => {
+    await cleanup?.run()
     await app.close()
   })
 

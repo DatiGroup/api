@@ -9,7 +9,15 @@ import { Approval } from "../../entities/public/approval.entity";
 import { UserOrganization } from "../../entities/public/user.organizations.entity";
 import { UserRelationship } from "../../entities/public/user.relationships.entity";
 import { UserInvitation } from "../../entities/public/user.iniviation.entity";
+import { Sessions } from "../../entities/public/sessions.entity";
+import { UserDevices } from "../../entities/public/devices.entity";
+import { UserOtpCodes } from "../../entities/public/user.otp.codes.entity";
+import { UserTwoFARequest } from "../../entities/public/user.two.fa.request.entity";
 
+/**
+ * Removes test users from Keycloak and every database row that belongs to them.
+ * The array is emptied in place, so the same array can be reused between tests.
+ */
 export async function cleanupUsers(app: FastifyInstance, agentCode: string, usernames: string[]) {
 
     for (const username of usernames) {
@@ -33,22 +41,14 @@ async function cleanupUser(app: FastifyInstance, agentCode: string, username: st
 
         try {
             await keycloackAdmin.deleteUserByUserName(username);
-            console.log('Deleted user:', username);
         } catch (error) {
-            console.warn('Failed to delete user:', username, error);
+            console.warn('Failed to delete Keycloak user:', username, error);
         }
     }
 
     try {
         await app.orm["typeorm"].manager.transaction(async (manager: EntityManager) => {
-            const profileRepo = manager.getRepository(UserProfile);
             const userRepo = manager.getRepository(Users);
-            const adminLogRepo = manager.getRepository(AdminActivityLog);
-            const approvalRequestRepo = manager.getRepository(ApprovalRequest);
-            const approvalRepo = manager.getRepository(Approval);
-            const useOrgRepo = manager.getRepository(UserOrganization);
-            const useRelRepo = manager.getRepository(UserRelationship);
-            const invitationRepo = manager.getRepository(UserInvitation);
 
             const user = await userRepo.findOne({ where: { userName: username, agentId: agent.agentId } });
 
@@ -57,45 +57,69 @@ async function cleanupUser(app: FastifyInstance, agentCode: string, username: st
                 return;
             }
 
-            const approvalRequests = await approvalRequestRepo.find({ where: { entityId: user.userId, entityType: EntityEnum.USERS } });
-            const userRels = await useRelRepo.find({ where: { userId: user.userId } });
-            const userOrgIds = userRels.filter(p => p.userId === user.userId).map(req => req.userOrganizationId);
+            const userId = user.userId;
+            const approvalRequestRepo = manager.getRepository(ApprovalRequest);
+            const approvalRepo = manager.getRepository(Approval);
+            const userOrgRepo = manager.getRepository(UserOrganization);
+            const userRelRepo = manager.getRepository(UserRelationship);
+            const invitationRepo = manager.getRepository(UserInvitation);
 
+            // Approvals and approval requests about this user, and approvals made by this user
+            const approvalRequests = await approvalRequestRepo.find({ where: { entityId: userId, entityType: EntityEnum.USERS } });
             const approvalRequestIds = approvalRequests.map(req => req.approvalRequestId);
-
             if (approvalRequestIds.length > 0) {
                 await approvalRepo.delete({ approvalRequestId: In(approvalRequestIds) });
             }
-            await approvalRequestRepo.delete({ entityId: user.userId, entityType: EntityEnum.USERS });
-            await adminLogRepo.delete({ entityType: EntityEnum.USERS, entityId: user.userId, agentId: agent.agentId });
+            await approvalRepo.delete({ approvedByUserId: userId });
+            await approvalRequestRepo.delete({ entityId: userId, entityType: EntityEnum.USERS });
 
-            // Delete user invitations
-            await invitationRepo.delete({ userId: user.userId });
+            // Activity log rows about this user and rows written by this user
+            await manager.getRepository(AdminActivityLog).delete({ entityType: EntityEnum.USERS, entityId: userId });
+            await manager.getRepository(AdminActivityLog).delete({ createdBy: userId });
 
-            await profileRepo.delete({ userId: user.userId });
+            // Rows without a foreign key to users: deleting the user would leave them orphaned
+            await manager.getRepository(Sessions).delete({ userId });
+            await manager.getRepository(UserDevices).delete({ userId });
+            await manager.getRepository(UserOtpCodes).delete({ userId });
+            await manager.getRepository(UserTwoFARequest).delete({ userId });
+
+            // Invitations sent to or by this user
+            await invitationRepo.delete({ userId });
+            await invitationRepo.delete({ createdBy: userId });
+
+            await manager.getRepository(UserProfile).delete({ userId });
+
+            // Organizations: the ones this user owns, plus the ones left without members
+            const userRels = await userRelRepo.find({ where: { userId } });
+            const ownedOrgs = await userOrgRepo.find({ where: { rootUserId: userId } });
+            const ownedOrgIds = ownedOrgs.map(org => org.userOrganizationId);
 
             // Delete relationships first (they reference user_organizations)
-            await useRelRepo.delete({ userId: user.userId });
+            await userRelRepo.delete({ userId });
 
-            // Only delete organizations that have no other relationships
-            // (user_organizations can be shared by multiple users)
-            if (userOrgIds.length > 0) {
-                for (const orgId of userOrgIds) {
-                    const remainingRels = await useRelRepo.count({ where: { userOrganizationId: orgId } });
-                    if (remainingRels === 0) {
-                        await useOrgRepo.delete({ userOrganizationId: orgId });
-                    }
+            // Organizations can be shared by several users: only delete the ones left without members
+            const orgIdsToDelete = new Set<number>(ownedOrgIds);
+            for (const rel of userRels) {
+                const remainingRels = await userRelRepo.count({ where: { userOrganizationId: rel.userOrganizationId } });
+                if (remainingRels === 0) {
+                    orgIdsToDelete.add(rel.userOrganizationId);
                 }
             }
 
-            await userRepo.delete({ userId: user.userId });
+            if (orgIdsToDelete.size > 0) {
+                const orgIds = [...orgIdsToDelete];
+                await invitationRepo.delete({ userOrganizationId: In(orgIds) });
+                await userRelRepo.delete({ userOrganizationId: In(orgIds) });
+                await userOrgRepo.delete({ userOrganizationId: In(orgIds) });
+            }
 
+            await userRepo.delete({ userId });
         });
 
 
     } catch (error) {
-        console.warn('Test cleanup failed:', error);
+        console.warn('Test cleanup failed for user:', username, error);
     }
 
 
-} 
+}

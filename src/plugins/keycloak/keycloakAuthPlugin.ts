@@ -19,14 +19,15 @@ export async function keycloakAuthPlugin(fastify: FastifyInstance) {
     return async (
       request: FastifyRequest,
       reply: FastifyReply,
-    ): Promise<void | HttpError> => {
+    ): Promise<void | HttpError | FastifyReply> => {
       try {
         console.log('Protecting route with Keycloak', roles)
         // Extract token from Authorization header
         const authHeader = request.headers.authorization
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
           reply.unauthorized()
-          return
+
+          return reply
         }
 
         const token = authHeader.substring(7)
@@ -40,7 +41,7 @@ export async function keycloakAuthPlugin(fastify: FastifyInstance) {
           request.log.error('Missing clientId in token')
           reply.unauthorized()
 
-          return
+          return reply
         }
 
         const {
@@ -61,7 +62,7 @@ export async function keycloakAuthPlugin(fastify: FastifyInstance) {
           request.log.error(`Unknown clientId: ${clientId}`)
           reply.unauthorized()
 
-          return
+          return reply
         }
 
         const realm = getKeycloakRealm(agent, nodeEnv)
@@ -130,18 +131,21 @@ export async function keycloakAuthPlugin(fastify: FastifyInstance) {
                 clientRoles: clientRoles,
               })
               reply.forbidden('Insufficient permissions')
-              return
+
+              return reply
             }
           }
         } catch (validationError) {
           console.error('Token validation failed:', validationError)
           reply.unauthorized()
-          return
+
+          return reply
         }
       } catch (error) {
         console.error('Authentication error:', error)
         reply.unauthorized()
-        return
+
+        return reply
       }
     }
   })

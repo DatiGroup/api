@@ -9,29 +9,25 @@ import { UserDevices } from "../../entities/public/devices.entity";
 import { Sessions } from "../../entities/public/sessions.entity";
 import { cleanupUsers } from "../utils/cleanupUsers";
 import { createUsers } from "../utils/createUser";
+import { createSuiteCleanup, SuiteCleanup } from "../utils/suiteCleanup";
 
 describe('Auth tests', () => {
 
     let app: FastifyInstance;
-    let user: Users;
+    let cleanup: SuiteCleanup;
     const createdUsernames: string[] = [];
     const agentCode = testUser.agent;
 
     beforeAll(async () => {
         app = await getGlobalApp(); // Get the pre-initialized app
-
-        const repoUser = app.orm["typeorm"].getRepository(Users);
-        user = await repoUser.findOne({
-            where: {
-                userName: testUser.userName,
-                agent: {
-                    agentCode: testUser.agent
-                }
-            }
-        });
+        // Removes the sessions that logins as the shared test user leave behind
+        cleanup = await createSuiteCleanup(app, { usernames: createdUsernames });
     })
 
-    afterAll(async () => { await app.close(); })
+    afterAll(async () => {
+        await cleanup.run();
+        await app.close();
+    })
 
     afterEach(async () => {
         await cleanupUsers(app, testUser.agent, createdUsernames);

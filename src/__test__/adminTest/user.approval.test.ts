@@ -17,6 +17,8 @@ import { EntityEnum } from "../../types/EntityEnum";
 import { AdminActionEnum } from "../../types/adminActionEnum";
 import { UserOrganization } from "../../entities/public/user.organizations.entity";
 import { UserRelationship } from "../../entities/public/user.relationships.entity";
+import { cleanupUsers } from "../utils/cleanupUsers";
+import { createSuiteCleanup, SuiteCleanup } from "../utils/suiteCleanup";
 
 describe('User Approval/Rejection Tests', () => {
   let app: FastifyInstance;
@@ -24,17 +26,22 @@ describe('User Approval/Rejection Tests', () => {
   let testApprovalRequestId: number;
   let testUserId: number;
   let testKeycloakUserId: string;
-  let createdUsernames: string[] = [];
+  const createdUsernames: string[] = [];
   let agent: Agents;
   let organizationId: number;
+  let cleanup: SuiteCleanup;
 
   beforeAll(async () => {
     app = await getGlobalApp();
+    cleanup = await createSuiteCleanup(app, { usernames: createdUsernames });
     const res = (await app.inject(loginAdminPayload)).json() as LoginReponseType;
     accessToken = res?.token?.access_token;
     agent = app.agentList.find(p => p.agentCode === testAdminUser.agent);
   });
-  afterAll(async () => { await app.close(); })
+  afterAll(async () => {
+    await cleanup.run();
+    await app.close();
+  })
 
   beforeEach(async () => {
     // Create test user and approval request for each test
@@ -152,60 +159,15 @@ describe('User Approval/Rejection Tests', () => {
   });
 
   afterEach(async () => {
-    // Cleanup: Remove test data
-    try {
-      await app.orm["typeorm"].manager.transaction(async (manager: EntityManager) => {
-        const approvalRepo = manager.getRepository(Approval);
-        const approvalRequestRepo = manager.getRepository(ApprovalRequest);
-        const profileRepo = manager.getRepository(UserProfile);
-        const userRepo = manager.getRepository(Users);
-        const adminLogRepo = manager.getRepository(AdminActivityLog);
-
-        const userOrgRepo = manager.getRepository(UserOrganization);
-        const userRelRepo = manager.getRepository(UserRelationship);
-
-        // Delete in proper order (child to parent)
-        if (testApprovalRequestId) {
-          await approvalRepo.delete({ approvalRequestId: testApprovalRequestId });
-          await approvalRequestRepo.delete({ approvalRequestId: testApprovalRequestId });
-          await adminLogRepo.delete({ entityType: EntityEnum.USERS, entityId: testUserId, agentId: agent.agentId });
-        }
-
-
-        if (organizationId) {
-          await userRelRepo.delete({ userOrganizationId: organizationId });
-          await userOrgRepo.delete({ userOrganizationId: organizationId });
-
-        }
-        if (testUserId) {
-          await userRelRepo.delete({ userId: testUserId });
-          await profileRepo.delete({ userId: testUserId });
-          await userRepo.delete({ userId: testUserId });
-
-        }
-
-      });
-
-      // Cleanup Keycloak users
-      const keycloakAdmin = app.agentList.find(p => p.agentCode === testAdminUser.agent)?.keycloakAdminService;
-      if (keycloakAdmin && createdUsernames.length > 0) {
-        for (const username of createdUsernames) {
-          try {
-            await keycloakAdmin.deleteUserByUserName(username);
-          } catch {
-            // console.warn('Failed to delete Keycloak user:', username);
-          }
-        }
-      }
-    } catch (error) {
-      // console.warn('Test cleanup failed:', error);
-    }
+    // Removes the Keycloak user and all its DB rows: approvals, approval request,
+    // activity log, profile, organization and relationship
+    await cleanupUsers(app, testUser.agent, createdUsernames);
 
     // Reset for next test
-    createdUsernames = [];
     testApprovalRequestId = 0;
     testUserId = 0;
     testKeycloakUserId = '';
+    organizationId = 0;
   });
 
   describe('POST Approve user', () => {
@@ -410,10 +372,11 @@ describe('User Approval/Rejection Tests', () => {
       // First rejection
       const payload: ApprovalPayloadType = {
         requestId: testApprovalRequestId,
-        comment: 'First rejection'
+        comment: 'First rejection',
+        orgId: organizationId
       };
 
-      await app.inject({
+      const firstRes = await app.inject({
         method: 'POST',
         url: '/v1/api/admin/user/reject',
         headers: {
@@ -424,10 +387,14 @@ describe('User Approval/Rejection Tests', () => {
         body: payload
       });
 
+      // Without orgId both calls failed schema validation, so the test passed for the wrong reason
+      expect(firstRes.statusCode).toBe(200);
+
       // Second rejection attempt
       const secondPayload: ApprovalPayloadType = {
         requestId: testApprovalRequestId,
-        comment: 'Second rejection attempt'
+        comment: 'Second rejection attempt',
+        orgId: organizationId
       };
 
       const res = await app.inject({

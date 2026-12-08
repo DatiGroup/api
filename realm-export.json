@@ -58,6 +58,42 @@
         "attributes": {}
       },
       {
+        "id": "1a348284-bcf7-497f-9afd-93d41d9fcac8",
+        "name": "external-notification-admin",
+        "description": "Role for sending external notifications",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
+        "attributes": {}
+      },
+      {
+        "id": "4c0da602-d55f-485d-afd0-de368607f4da",
+        "name": "portal-client-view",
+        "description": "Default user roles, that allows access portal and use protal products",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
+        "attributes": {}
+      },
+      {
+        "id": "3dff07ca-472a-4296-a9d8-6f96d7839048",
+        "name": "portal-client-edit",
+        "description": "Default user roles, that allows access portal and use protal products",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
+        "attributes": {}
+      },
+      {
+        "id": "42392c78-a2ea-496a-8858-9a564274dec5",
+        "name": "portal-admin-user-view",
+        "description": "Allows to approve view portal users and their details",
+        "composite": false,
+        "clientRole": false,
+        "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
+        "attributes": {}
+      },
+      {
         "id": "375942a9-1086-4b67-a7bd-d424d02aa386",
         "name": "portal-admin-user-edit",
         "description": "Allows to approve new portal users, assign them roles",
@@ -85,15 +121,6 @@
         "attributes": {}
       },
       {
-        "id": "1a348284-bcf7-497f-9afd-93d41d9fcac8",
-        "name": "external-notification-admin",
-        "description": "Role for sending external notifications",
-        "composite": false,
-        "clientRole": false,
-        "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
-        "attributes": {}
-      },
-      {
         "id": "ee0a14e9-a7c3-4f7c-b2e5-cdfe2c572ec3",
         "name": "default-roles-digital-twins-development",
         "description": "${role_default-roles}",
@@ -115,18 +142,18 @@
         "attributes": {}
       },
       {
-        "id": "a6fcff71-61b5-41c8-b01c-1452a8e69a11",
-        "name": "orchestrator",
-        "description": "Role for Digital Twin usage as orchestrator",
+        "id": "14b0d935-c1db-4ade-aa55-e84f95f006b1",
+        "name": "portal-admin-lookup-view",
+        "description": "Allows to view portal lookups",
         "composite": false,
         "clientRole": false,
         "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
         "attributes": {}
       },
       {
-        "id": "4c0da602-d55f-485d-afd0-de368607f4da",
-        "name": "portal-client-view",
-        "description": "Default user roles, that allows access portal and use protal products",
+        "id": "a6fcff71-61b5-41c8-b01c-1452a8e69a11",
+        "name": "orchestrator",
+        "description": "Role for Digital Twin usage as orchestrator",
         "composite": false,
         "clientRole": false,
         "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
@@ -142,18 +169,9 @@
         "attributes": {}
       },
       {
-        "id": "3dff07ca-472a-4296-a9d8-6f96d7839048",
-        "name": "portal-client-edit",
-        "description": "Default user roles, that allows access portal and use protal products",
-        "composite": false,
-        "clientRole": false,
-        "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
-        "attributes": {}
-      },
-      {
-        "id": "42392c78-a2ea-496a-8858-9a564274dec5",
-        "name": "portal-admin-user-view",
-        "description": "Allows to approve view portal users and their details",
+        "id": "5c235d0c-9a5d-48b9-a5d7-4eaef7723bdc",
+        "name": "portal-admin-lookup-edit",
+        "description": "Allows to edit portal lookups, e.g. add new values, update translation for no-seeded lookups",
         "composite": false,
         "clientRole": false,
         "containerId": "4e0721ad-efae-4668-a14f-154867a42594",
@@ -521,9 +539,11 @@
       "attributes": {},
       "realmRoles": [
         "portal-admin-user-edit",
+        "portal-admin-lookup-view",
         "portal-client-view",
         "portal-client-edit",
-        "portal-admin-user-view"
+        "portal-admin-user-view",
+        "portal-admin-lookup-edit"
       ],
       "clientRoles": {}
     },
@@ -865,7 +885,7 @@
       "protocol": "openid-connect",
       "attributes": {
         "oidc.ciba.grant.enabled": "false",
-        "client.secret.creation.time": "1794564041",
+        "client.secret.creation.time": "1795082179",
         "backchannel.logout.session.required": "true",
         "post.logout.redirect.uris": "+",
         "oauth2.device.authorization.grant.enabled": "false",
@@ -964,7 +984,7 @@
       "frontchannelLogout": false,
       "protocol": "openid-connect",
       "attributes": {
-        "client.secret.creation.time": "1794564081",
+        "client.secret.creation.time": "1796384204",
         "post.logout.redirect.uris": "+"
       },
       "authenticationFlowBindingOverrides": {},
@@ -1853,14 +1873,14 @@
         "subComponents": {},
         "config": {
           "allowed-protocol-mapper-types": [
+            "saml-role-list-mapper",
+            "oidc-full-name-mapper",
             "oidc-sha256-pairwise-sub-mapper",
-            "oidc-usermodel-attribute-mapper",
             "oidc-address-mapper",
             "saml-user-property-mapper",
             "saml-user-attribute-mapper",
             "oidc-usermodel-property-mapper",
-            "saml-role-list-mapper",
-            "oidc-full-name-mapper"
+            "oidc-usermodel-attribute-mapper"
           ]
         }
       },
@@ -1872,14 +1892,14 @@
         "subComponents": {},
         "config": {
           "allowed-protocol-mapper-types": [
-            "oidc-usermodel-attribute-mapper",
-            "oidc-full-name-mapper",
             "oidc-usermodel-property-mapper",
-            "oidc-sha256-pairwise-sub-mapper",
-            "saml-user-attribute-mapper",
-            "saml-role-list-mapper",
             "oidc-address-mapper",
-            "saml-user-property-mapper"
+            "saml-user-attribute-mapper",
+            "saml-user-property-mapper",
+            "oidc-usermodel-attribute-mapper",
+            "oidc-sha256-pairwise-sub-mapper",
+            "saml-role-list-mapper",
+            "oidc-full-name-mapper"
           ]
         }
       },

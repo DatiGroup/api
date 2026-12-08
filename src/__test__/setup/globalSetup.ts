@@ -9,13 +9,13 @@ import { ApprovalRequestStatusEnum } from '../../types/ApprovalRequestStatusEnum
 
 let globalApp: FastifyInstance | null = null
 
-
 // Put here global mocks for all tests
-async function builtTestApp({ enableRateLimit }: { enableRateLimit?: boolean } = {}): Promise<FastifyInstance> {
-
+async function builtTestApp({
+  enableRateLimit,
+}: { enableRateLimit?: boolean } = {}): Promise<FastifyInstance> {
   // Enable rate limit in tests if requested
   if (enableRateLimit) {
-    process.env.ENABLE_RATE_LIMIT_IN_TESTS = 'true';
+    process.env.ENABLE_RATE_LIMIT_IN_TESTS = 'true'
   }
   const app = await buildFastifyApp()
 
@@ -31,7 +31,6 @@ async function builtTestApp({ enableRateLimit }: { enableRateLimit?: boolean } =
   return app
 }
 
-
 // THIS IS USER by npm run pretest - creates test users before running any test
 // is itun in pure node neviroment - no jest parts
 export async function initializePretest() {
@@ -41,30 +40,49 @@ export async function initializePretest() {
   await app.ready()
 
   globalApp = app
-  await setupTestUser(app, testUser, [RoleGroupEnum.user])
-  await setupTestUser(app, testAdminUser, [RoleGroupEnum.admin, RoleGroupEnum.integrationGroup])
-
-  app.close();
+  try {
+    await setupTestUser(app, testUser, [RoleGroupEnum.user])
+    await setupTestUser(app, testAdminUser, [
+      RoleGroupEnum.admin,
+      RoleGroupEnum.integrationGroup,
+    ])
+  } finally {
+    await app.close()
+    globalApp = null
+  }
 }
 
 //helper function to create test user
 async function setupTestUser(
   app: FastifyInstance,
   newTestUser: TestUserType,
-  group?: RoleGroupEnum[],
+  groups?: RoleGroupEnum[],
 ) {
   try {
-    console.log('🔑 Ensuring test user exists in Keycloak...', newTestUser.userName);
+    console.log(
+      '🔑 Ensuring test user exists in Keycloak...',
+      newTestUser.userName,
+    )
     const keycloakAdminService = app.agentList.find(
       a => a.agentCode === newTestUser.agent,
     )?.keycloakAdminService
+
+    if (!keycloakAdminService) {
+      throw new Error(
+        `Keycloak admin service not found for agent ${newTestUser.agent}`,
+      )
+    }
     // console.log('🔑 Ensuring test user exists in Keycloak...', newTestUser.userName);
     const user = await keycloakAdminService.findUser(newTestUser.userName)
 
-    console.log(`👤 Test user ${newTestUser.userName} exists: ${!isEmpty(user)}`);
-    if (isEmpty(user)) {
+    console.log(
+      `👤 Test user ${newTestUser.userName} exists: ${!isEmpty(user)}`,
+    )
 
-      console.log(`👤 Creating test user in Keycloak: ${newTestUser.userName}...`);
+    if (isEmpty(user)) {
+      console.log(
+        `👤 Creating test user in Keycloak: ${newTestUser.userName}...`,
+      )
 
       await app.inject({
         method: 'POST',
@@ -87,43 +105,50 @@ async function setupTestUser(
           contactName: 'Test',
           contactLastName: 'Last',
           contactEmail: `${newTestUser.firstName}@dummy.test`,
-        } as RegisterPayloadType
-      });
+        } as RegisterPayloadType,
+      })
 
-
-      if (!isEmpty(group)) {
-        console.log(`👤 Adding test user to groupsin Keycloak...`, group);
+      if (!isEmpty(groups)) {
+        console.log(`👤 Adding test user to groups in Keycloak...`, groups)
         const createdUser = await keycloakAdminService.findUser(
           newTestUser.userName,
         )
 
         if (!isEmpty(createdUser)) {
-          console.log(`👤 Adding test user to groups ${group} in Keycloak...`);
-          for (const g of group) {
-            await keycloakAdminService.addUserToGroup(createdUser.id, g)
-            console.log(`👤 Added test user to group ${g} in Keycloak...`);
+          console.log(`👤 Adding test user to groups ${groups} in Keycloak...`)
+          for (const group of groups) {
+            await keycloakAdminService.addUserToGroup(createdUser.id, group)
+            console.log(`👤 Added test user to group ${group} in Keycloak...`)
           }
-        }
-        else {
-          console.log(`⚠️  Could not find test user ${newTestUser.userName} to add to groups`);
+        } else {
+          console.log(
+            `⚠️  Could not find test user ${newTestUser.userName} to add to groups`,
+          )
         }
       }
-
 
       const userRepo = app.orm['typeorm'].getRepository(Users)
       const dbUser = await userRepo.findOne({
         where: { userName: newTestUser.userName },
       })
+
       if (dbUser.approvalStatus !== ApprovalRequestStatusEnum.APPROVED) {
         dbUser.approvalStatus = ApprovalRequestStatusEnum.APPROVED
         await userRepo.save(dbUser)
       }
-      console.log(`👤changeStatusUserById for user ${newTestUser.userName}`);
-      await keycloakAdminService.changeStatusUserById(dbUser.externalUserId, 'enable');
-
     }
+
+    const keycloakUser =
+      user ?? (await keycloakAdminService.findUser(newTestUser.userName))
+
+    if (!keycloakUser?.id) {
+      throw new Error(`Test user ${newTestUser.userName} not found in Keycloak`)
+    }
+
+    await keycloakAdminService.changeStatusUserById(keycloakUser.id, 'enable')
   } catch (e) {
-    console.error(`⚠️  Could not set up test user: ${JSON.stringify(newTestUser)}`, e)
+    console.error(`⚠️  Could not set up test user: ${newTestUser.userName}`, e)
+    throw e
   }
 }
 
@@ -153,9 +178,12 @@ process.on('SIGTERM', async () => {
   process.exit(0)
 })
 
-export async function getGlobalApp({ enableRateLimit }: { enableRateLimit?: boolean } = {}): Promise<FastifyInstance> {
+export async function getGlobalApp({
+  enableRateLimit,
+}: { enableRateLimit?: boolean } = {}): Promise<FastifyInstance> {
   if (!globalApp) {
     return await builtTestApp({ enableRateLimit })
   }
+
   return globalApp
 }
