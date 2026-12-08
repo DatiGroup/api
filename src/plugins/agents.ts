@@ -15,6 +15,8 @@ import {
   KeycloakAuthService,
 } from '../services/keycloakAuthService'
 import { RequestHeaderEnum } from '../types/requestHeaderEnum'
+import { getKeycloakRealm } from '../utils/realmUtils'
+import { NodeEnvEnum } from '../types/SystemEnum'
 
 export interface RequestAgent extends Agents {
   keycloakAdminService: KeycloakAdminService
@@ -66,15 +68,8 @@ const agentPlugin: FastifyPluginAsync = async (
       _agents.map(async (p: Agents) => {
         const agent = p.agentCode.toLowerCase()
         const nodeEnv = fastify.config.NODE_ENV.toLowerCase()
-        let realm: string | null = null
 
-        switch (nodeEnv) {
-          case 'production':
-            realm = `${agent}-production`
-            break
-          default:
-            realm = `${agent}-development`
-        }
+        const realm = getKeycloakRealm(agent, nodeEnv)
 
         return {
           ...p,
@@ -101,7 +96,7 @@ const agentPlugin: FastifyPluginAsync = async (
       'onRequest',
       (request: FastifyRequest, reply: FastifyReply, done: () => void) => {
         const requestAgent =
-          fastify.config.NODE_ENV === 'production'
+          fastify.config.NODE_ENV === NodeEnvEnum.production
             ? (request.headers[RequestHeaderEnum.AGENT] as string)?.replace(
                 /['"]+/g,
                 '',
