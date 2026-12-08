@@ -5,40 +5,40 @@ import { getGlobalApp } from "../setup/globalSetup";
 import { CrudReponseType, RequestStatusEnum } from "../../sharedShema/response";
 import { loginAdminPayload, testUser } from "../utils/testData";
 import { RoleGroupEnum } from "../../types/role";
-import { cleanupUsers } from "../utils/cleanupUsers";
 import { EntityEnum } from "../../types/EntityEnum";
 import { LoginReponseType } from "../../routes/v1/api/auth/schema";
 import { createUsers } from "../utils/createUser";
-import { StatusPayloadType } from "../../routes/v1/api/admin/user/userSchema";
+import { GroupPayloadType, StatusPayloadType } from "../../routes/v1/api/admin/user/userSchema";
 import { AdminActivityLog } from "../../entities/public/admin.activity.log.entity";
 import { Agents } from "../../entities/public/agents.entity";
 import { AdminActionEnum } from "../../types/adminActionEnum";
 import { Users } from "../../entities/public/users.entity";
+import { createSuiteCleanup, SuiteCleanup } from "../utils/suiteCleanup";
 
 describe('User IAM tests', () => {
 
     let app: FastifyInstance;
     let accessToken: string;
-    let createdUser: string;
     let createdUserId: number;
     let agent: Agents;
+    let cleanup: SuiteCleanup;
     const agentCode = testUser.agent;
 
     beforeAll(async () => {
         app = await getGlobalApp(); // Get the pre-initialized app
+        cleanup = await createSuiteCleanup(app);
         const res = (await app.inject(loginAdminPayload)).json() as LoginReponseType;
         accessToken = res?.token?.access_token;
         agent = app.agentList.find(p => p.agentCode === agentCode);
 
         const userResult = await createUsers(app, agentCode);
-        // console.log(userResult);
-        createdUser = userResult.userName;
+        cleanup.usernames.push(userResult.userName);
         createdUserId = userResult.userId;
 
     });
 
     afterAll(async () => {
-        await cleanupUsers(app, agentCode, [createdUser]);
+        await cleanup.run();
         await app.close();
 
     });
@@ -129,7 +129,7 @@ describe('User IAM tests', () => {
                     { groupName: RoleGroupEnum.user, action: 'remove' }
                 ],
 
-            } as StatusPayloadType
+            } as GroupPayloadType
         };
 
         const res = await app.inject(payload);

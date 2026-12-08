@@ -10,14 +10,17 @@ import { RoleEnum } from "../../types/role";
 import { ApprovalRequestStatusEnum } from "../../types/ApprovalRequestStatusEnum";
 import { cleanupUsers } from "../utils/cleanupUsers";
 import { EntityEnum } from "../../types/EntityEnum";
+import { createSuiteCleanup, SuiteCleanup } from "../utils/suiteCleanup";
 
 describe('Register tests', () => {
 
     let app: FastifyInstance;
+    let cleanup: SuiteCleanup;
     const createdUsernames: string[] = [];
 
     beforeAll(async () => {
         app = await getGlobalApp(); // Get the pre-initialized app
+        cleanup = await createSuiteCleanup(app, { usernames: createdUsernames });
         app.services.hcaptchaService.verifyHcaptcha = jest.fn().mockResolvedValue(true);
     });
 
@@ -26,7 +29,10 @@ describe('Register tests', () => {
 
     });
 
-    afterAll(async () => { await app.close(); })
+    afterAll(async () => {
+        await cleanup.run();
+        await app.close();
+    })
 
 
     test("Create User", async () => {

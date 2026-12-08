@@ -4,89 +4,44 @@ import { loginAdminPayload, testAdminUser } from '../utils/testData'
 import { LoginReponseType } from '../../routes/v1/api/auth/schema'
 import { RequestStatusEnum, CrudReponseType } from '../../sharedShema/response'
 import { FndLookups } from '../../entities/fnd/lookups.entity'
-import { FndLookupValues } from '../../entities/fnd/lookup.values.entity'
-import { FndLookupTl } from '../../entities/fnd/lookup.tl.entity'
 import { FndTypeEnum } from '../../types/FndTypeEnum'
+import { createSuiteCleanup, getUniqueLookupType, SuiteCleanup } from '../utils/suiteCleanup'
 
 describe('LookupsRoutes Admin user tests', () => {
   let app: FastifyInstance
   let accessToken: string
-  const testLookupType = 'UNIT_TEST'
-  let testLookup: FndLookups
+  let cleanup: SuiteCleanup
+  // Each suite uses its own lookup type, so parallel suites never touch each other's data
+  const testLookupType = getUniqueLookupType('UT_LKADMIN')
 
   beforeAll(async () => {
     app = await getGlobalApp()
+    cleanup = await createSuiteCleanup(app)
     const res = (await app.inject(loginAdminPayload)).json() as LoginReponseType
     accessToken = res?.token?.access_token
     const repo = app.orm['typeorm'].getRepository(FndLookups)
 
-    testLookup = await repo.findOne({
-      where: {
-        lookupType: testLookupType,
-      },
-    })
+    const startOfDay = new Date()
+    startOfDay.setHours(0, 0, 0, 0)
 
-    if (!testLookup) {
-      const startOfDay = new Date()
-      startOfDay.setHours(0, 0, 0, 0)
-
-      const saveObject: FndLookups = {
-        lookupType: testLookupType,
-        enabled: true,
-        startDateActive: startOfDay,
-        endDateActive: null,
-        createdDate: startOfDay,
-        createdBy: -1,
-        updatedBy: -1,
-        updatedDate: startOfDay,
-        editable: true,
-        purpose: FndTypeEnum.TEST_TYPE,
-      }
-      await repo.save(saveObject)
-      testLookup = await repo.findOne({
-        where: {
-          lookupType: testLookupType,
-        },
-      })
+    const saveObject: FndLookups = {
+      lookupType: testLookupType,
+      enabled: true,
+      startDateActive: startOfDay,
+      endDateActive: null,
+      createdDate: startOfDay,
+      createdBy: -1,
+      updatedBy: -1,
+      updatedDate: startOfDay,
+      editable: true,
+      purpose: FndTypeEnum.TEST_TYPE,
     }
+    cleanup.lookupTypes.push(testLookupType)
+    await repo.save(saveObject)
   })
 
   afterAll(async () => {
-    const repo = app.orm['typeorm'].getRepository(FndLookups)
-    const repoVal = app.orm['typeorm'].getRepository(FndLookupValues)
-    const repoTl = app.orm['typeorm'].getRepository(FndLookupTl)
-
-    const testLookups: FndLookups[] = await repo.find({
-      relations: {
-        lookupValues: true,
-        lookupTl: true,
-      },
-      where: {
-        purpose: FndTypeEnum.TEST_TYPE,
-      },
-    })
-
-    // Delete lookup values
-    const lookupValuesToDelete = testLookups.flatMap(
-      (lookup: FndLookups) => lookup.lookupValues || [],
-    )
-    if (lookupValuesToDelete.length > 0) {
-      await repoVal.delete(lookupValuesToDelete.map(val => val.lookupValueId))
-    }
-
-    // Delete lookup translations
-    const lookupTlsToDelete = testLookups.flatMap(
-      (lookup: FndLookups) => lookup.lookupTl || [],
-    )
-    if (lookupTlsToDelete.length > 0) {
-      await repoTl.delete(lookupTlsToDelete.map(tl => tl.lookupTlId))
-    }
-
-    // Delete lookups
-    if (testLookups.length > 0) {
-      await repo.delete(testLookups.map(lookup => lookup.lookupId))
-    }
-
+    await cleanup.run()
     await app.close()
   })
 

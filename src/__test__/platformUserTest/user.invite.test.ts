@@ -6,6 +6,7 @@ import { AdminActionEnum } from '../../types/adminActionEnum'
 import { EntityEnum } from '../../types/EntityEnum'
 import { LoginReponseType } from '../../routes/v1/api/auth/schema'
 import { cleanupUsers } from '../utils/cleanupUsers'
+import { createSuiteCleanup, SuiteCleanup } from '../utils/suiteCleanup'
 import { Users } from '../../entities/public/users.entity'
 import { RequestAgent } from '../../plugins/agents'
 import { createUsers } from '../utils/createUser'
@@ -15,6 +16,7 @@ describe('User invite', () => {
   let agent: RequestAgent;
   const agentCode = testUser.agent;
   const createdUsernames: string[] = [];
+  let cleanup: SuiteCleanup;
   let accessToken: string;
   let otpCode: string
   let app: FastifyInstance
@@ -23,6 +25,7 @@ describe('User invite', () => {
   beforeAll(async () => {
     try {
       app = await getGlobalApp() // Get the pre-initialized app
+      cleanup = await createSuiteCleanup(app, { usernames: createdUsernames })
       const res = (await app.inject(loginAdminPayload)).json() as LoginReponseType;
       accessToken = res?.token?.access_token;
 
@@ -52,6 +55,7 @@ describe('User invite', () => {
   })
 
   afterAll(async () => {
+    await cleanup?.run()
     await app.close()
   })
 

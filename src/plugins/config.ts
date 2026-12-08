@@ -2,12 +2,13 @@ import fp from 'fastify-plugin'
 import { FastifyInstance, FastifyPluginAsync } from 'fastify'
 import fastifyEnv from '@fastify/env'
 import { FromSchema } from 'json-schema-to-ts'
+import { NodeEnvEnum } from '../types/SystemEnum'
 
 export const NodeEnvPaths = {
-  development_docker: `${process.cwd()}/.env.development.docker`,
-  development_locally: `${process.cwd()}/.env.development.locally`,
-  production: `${process.cwd()}/.env.production`,
-  test: `${process.cwd()}/.env.test`,
+  [NodeEnvEnum.development_locally]: `${process.cwd()}/.env.development.locally`,
+  [NodeEnvEnum.development_docker]: `${process.cwd()}/.env.development.docker`,
+  [NodeEnvEnum.production]: `${process.cwd()}/.env.production`,
+  [NodeEnvEnum.test]: `${process.cwd()}/.env.test`,
 }
 
 const configSchema = {
@@ -31,7 +32,7 @@ const configSchema = {
   properties: {
     NODE_ENV: {
       type: 'string', //development_locally, development_docker, production, test
-      default: 'development_locally',
+      default: NodeEnvEnum.development_locally,
     },
     LOG_LEVEL: {
       type: 'string',

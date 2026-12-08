@@ -4,6 +4,7 @@ import fp from 'fastify-plugin'
 import { isEmpty } from 'lodash'
 import jwt from 'jsonwebtoken'
 import { createKeycloakAuthService } from '../../services/keycloakAuthService'
+import { getKeycloakRealm } from '../../utils/realmUtils'
 
 /**
  Plugin that provides services to Keycloak Client authentication, 
@@ -18,24 +19,30 @@ export async function keycloakAuthPlugin(fastify: FastifyInstance) {
     return async (
       request: FastifyRequest,
       reply: FastifyReply,
-    ): Promise<void | HttpError> => {
+    ): Promise<void | HttpError | FastifyReply> => {
       try {
         console.log('Protecting route with Keycloak', roles)
         // Extract token from Authorization header
         const authHeader = request.headers.authorization
         if (!authHeader || !authHeader.startsWith('Bearer ')) {
           reply.unauthorized()
-          return
+
+          return reply
         }
 
         const token = authHeader.substring(7)
         const nodeEnv = fastify.config.NODE_ENV.toLowerCase()
-        let realm: string | null = null
         const agent = request.agent.agentCode.toLowerCase() as string
 
-        const { azp: clientId } = jwt.decode(token) as any
-        if (!clientId)
-          request.server.httpErrors.unauthorized('Missing clientId')
+        const decodedToken = jwt.decode(token) as any
+        const clientId = decodedToken?.azp
+
+        if (!clientId) {
+          request.log.error('Missing clientId in token')
+          reply.unauthorized()
+
+          return reply
+        }
 
         const {
           KEYCLOAK_URL: keycloakUrl,
@@ -51,16 +58,14 @@ export async function keycloakAuthPlugin(fastify: FastifyInstance) {
           [notificationClientId, notificationClientSecret],
         ])
 
-        if (!clientSecretsMap.get(clientId))
-          request.server.httpErrors.unauthorized('Unknown clientId')
+        if (!clientSecretsMap.get(clientId)) {
+          request.log.error(`Unknown clientId: ${clientId}`)
+          reply.unauthorized()
 
-        switch (nodeEnv) {
-          case 'production':
-            realm = `${agent}-production`
-            break
-          default:
-            realm = `${agent}-development`
+          return reply
         }
+
+        const realm = getKeycloakRealm(agent, nodeEnv)
 
         try {
           const keycloakAuthService = await createKeycloakAuthService({
@@ -126,18 +131,21 @@ export async function keycloakAuthPlugin(fastify: FastifyInstance) {
                 clientRoles: clientRoles,
               })
               reply.forbidden('Insufficient permissions')
-              return
+
+              return reply
             }
           }
         } catch (validationError) {
           console.error('Token validation failed:', validationError)
           reply.unauthorized()
-          return
+
+          return reply
         }
       } catch (error) {
         console.error('Authentication error:', error)
         reply.unauthorized()
-        return
+
+        return reply
       }
     }
   })
